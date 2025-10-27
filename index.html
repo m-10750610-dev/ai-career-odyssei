@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI CAREER ODYSSEY: Career Guide</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        :root {
+            font-family: 'Inter', sans-serif;
+        }
+        /* Define custom colors to match the background image */
+        .bg-odyssey-dark { background-color: #1e0947; } /* Deep Indigo/Purple */
+        .text-odyssey-pink { color: #ff69b4; } /* Vibrant Pink */
+        .text-odyssey-cyan { color: #00ffff; } /* Neon Cyan */
+        .shadow-odyssey-glow { box-shadow: 0 0 10px rgba(0, 255, 255, 0.5), 0 0 20px rgba(255, 105, 180, 0.4); }
+
+        /* Custom scrollbar for aesthetic */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-thumb { background: #ff69b4; border-radius: 4px; }
+        ::-webkit-scrollbar-track { background: #110022; }
+
+        /* Loading Dots Style */
+        .loading-dot {
+            animation: dot-pulse 1.5s infinite;
+            background-color: #00ffff;
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            margin: 0 4px;
+        }
+        .loading-dot:nth-child(2) { animation-delay: 0.3s; }
+        .loading-dot:nth-child(3) { animation-delay: 0.6s; }
+
+        @keyframes dot-pulse {
+            0%, 100% { transform: scale(1); opacity: 0.5; }
+            50% { transform: scale(1.5); opacity: 1; }
+        }
+
+        /* Responsive max width for content */
+        .container {
+            max-width: 800px;
+        }
+    </style>
+</head>
+<body class="bg-odyssey-dark min-h-screen p-4 sm:p-8 flex justify-center text-white">
+
+    <div class="container w-full">
+        <!-- Header -->
+        <header class="text-center mb-8">
+            <div class="flex items-center justify-center mb-2">
+                <span class="text-3xl mr-3 text-odyssey-cyan">🚀</span>
+                <h1 class="text-4xl font-extrabold text-white tracking-wider">AI CAREER ODYSSEY</h1>
+            </div>
+            <p class="text-gray-300 max-w-lg mx-auto mt-2">Your dedicated guide for simple, clear explanations on future career paths, skills, and industry trends.</p>
+        </header>
+
+        <!-- Input Card -->
+        <div class="bg-[#2a0e5c] p-6 rounded-xl shadow-odyssey-glow mb-8 transition duration-300 hover:shadow-2xl">
+            <div class="relative mb-4">
+                <input
+                    id="promptInput"
+                    type="text"
+                    placeholder="E.g., What are the essential soft skills for a Data Scientist?"
+                    class="w-full p-3 pl-4 border border-[#441a7d] bg-[#33116d] text-gray-100 rounded-lg focus:outline-none focus:ring-2 focus:ring-odyssey-pink transition duration-150 placeholder-gray-400"
+                >
+            </div>
+            <button
+                id="generateButton"
+                onclick="generateAdvice()"
+                class="w-full bg-odyssey-pink text-white font-bold py-3 rounded-lg shadow-md hover:bg-[#ff3399] transition duration-200 focus:outline-none focus:ring-4 focus:ring-[#ff69b4] disabled:opacity-50 flex items-center justify-center"
+            >
+                Get Career Advice
+            </button>
+        </div>
+
+        <!-- Output Card -->
+        <div id="resultCard" class="bg-[#2a0e5c] p-6 rounded-xl shadow-odyssey-glow border border-[#441a7d] hidden">
+            <h2 class="text-2xl font-bold mb-4 text-odyssey-cyan border-b border-[#441a7d] pb-2">Career Guidance</h2>
+            <div id="loadingIndicator" class="hidden flex items-center justify-center py-8">
+                <div class="loading-dot"></div>
+                <div class="loading-dot"></div>
+                <div class="loading-dot"></div>
+            </div>
+
+            <!-- AI Response Text -->
+            <div id="responseText" class="text-gray-200 leading-relaxed whitespace-pre-wrap"></div>
+<!-- Sources/Citations -->
+            <div id="sourcesContainer" class="mt-6 pt-4 border-t border-[#441a7d] hidden">
+                <p class="text-sm font-semibold text-odyssey-pink mb-2">Grounding Sources (Latest Trends):</p>
+                <ul id="sourcesList" class="list-disc pl-5 space-y-1 text-sm text-gray-400"></ul>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- Configuration Variables (Required for Environment) ---
+        const appId = typeof app_id !== 'undefined' ? app_id : 'default-app-id';
+        const firebaseConfig = typeof firebase_config !== 'undefined' ? JSON.parse(firebase_config) : {};
+        const initialAuthToken = typeof initial_auth_token !== 'undefined' ? initial_auth_token : null;
+        
+        // UI Elements
+        const promptInput = document.getElementById('promptInput');
+        const generateButton = document.getElementById('generateButton');
+        const resultCard = document.getElementById('resultCard');
+        const loadingIndicator = document.getElementById('loadingIndicator');
+        const responseText = document.getElementById('responseText');
+        const sourcesContainer = document.getElementById('sourcesContainer');
+        const sourcesList = document.getElementById('sourcesList');
+
+        /**
+         * Fetches data with exponential backoff retry logic.
+         */
+        async function fetchWithRetry(url, options, retries = 3) {
+            for (let i = 0; i < retries; i++) {
+                try {
+                    const response = await fetch(url, options);
+                    if (!response.ok) {
+                        // Log status errors but continue retry logic
+                        console.warn(Attempt ${i + 1}: HTTP error! Status: ${response.status});
+                        throw new Error(HTTP error! status: ${response.status});
+                    }
+                    return response;
+                } catch (error) {
+                    if (i < retries - 1) {
+                        const delay = Math.pow(2, i) * 1000;
+                        await new Promise(resolve => setTimeout(resolve, delay));
+                    } else {
+                        throw new Error(Fetch failed after ${retries} attempts: ${error.message});
+                    }
+                }
+            }
+        }
+
+        async function generateAdvice() {
+            const userQuery = promptInput.value.trim();
+
+            if (!userQuery) {
+                // Simple visual feedback for empty input
+                promptInput.classList.add('border-red-500', 'ring-red-500');
+                setTimeout(() => {
+                    promptInput.classList.remove('border-red-500', 'ring-red-500');
+                }, 1000);
+                return;
+            }
+
+            // 1. Show loading state
+            generateButton.disabled = true;
+            generateButton.innerHTML = 
+                <div class="flex items-center">
+                    <span class="mr-2">Charting Course...</span>
+                    <div class="loading-dot"></div>
+                    <div class="loading-dot"></div>
+                    <div class="loading-dot"></div>
+                </div>;
+            resultCard.classList.remove('hidden');
+            loadingIndicator.classList.remove('hidden');
+            responseText.innerHTML = '';
+            sourcesContainer.classList.add('hidden');
+            sourcesList.innerHTML = '';
+
+
+            try {
+                // System prompt strictly focused on career advice and simple explanations
+                const systemPrompt = "You are a specialized AI Career Consultant called 'AI CAREER ODYSSEY.' Your purpose is to provide direct, simple, and concise advice on career paths, necessary skills, job titles, and industry trends. Answer the user's question with only the key points and an easy-to-understand explanation. Use clear Markdown headings and bullet points for quick reading. Be encouraging and helpful. If the question is not about careers, politely redirect the user back to career topics.";
+const apiKey = ""; 
+                const apiUrl = https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey};
+
+                const payload = {
+                    contents: [{ parts: [{ text: userQuery }] }],
+                    tools: [{ "google_search": {} }],
+                    systemInstruction: {
+                        parts: [{ text: systemPrompt }]
+                    },
+                };
+
+                const response = await fetchWithRetry(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                const result = await response.json();
+                const candidate = result.candidates?.[0];
+
+                if (candidate && candidate.content?.parts?.[0]?.text) {
+                    const text = candidate.content.parts[0].text;
+                    // Sanitize and render markdown
+                    responseText.innerHTML = DOMPurify.sanitize(marked.parse(text)); 
+
+                    // Extract grounding sources
+                    let sources = [];
+                    const groundingMetadata = candidate.groundingMetadata;
+                    if (groundingMetadata && groundingMetadata.groundingAttributions) {
+                        sources = groundingMetadata.groundingAttributions
+                            .map(attribution => ({
+                                uri: attribution.web?.uri,
+                                title: attribution.web?.title,
+                            }))
+                            .filter(source => source.uri && source.title);
+                    }
+
+                    if (sources.length > 0) {
+                        sourcesList.innerHTML = '';
+                        sources.forEach((source) => {
+                            const li = document.createElement('li');
+                            // Ensure the URI is safe before inserting
+                            const safeUri = DOMPurify.sanitize(source.uri); 
+                            li.innerHTML = <a href="${safeUri}" target="_blank" class="text-odyssey-cyan hover:text-white truncate">${source.title}</a>;
+                            sourcesList.appendChild(li);
+                        });
+                        sourcesContainer.classList.remove('hidden');
+                    } else {
+                         // Hide sources container if no sources are found
+                        sourcesContainer.classList.add('hidden');
+                    }
+                } else {
+                    responseText.innerHTML = '<p class="text-odyssey-pink">Mission failed: Could not chart an effective course. Please try a different career-related query.</p>';
+                    console.error("Gemini API returned an unexpected response structure or no content:", result);
+                }
+
+            } catch (error) {
+                console.error("An error occurred during API call:", error);
+                responseText.innerHTML = <p class="text-odyssey-pink">A network or API error occurred. Please check your connection or try again. Details: ${error.message}</p>;
+            } finally {
+                // 3. Reset state
+                loadingIndicator.classList.add('hidden');
+                generateButton.disabled = false;
+                generateButton.innerHTML = 'Get Career Advice';
+            }
+        }
+    </script>
+    <!-- Load marked.js for Markdown parsing and DOMPurify for security -->
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/dompurify@3.0.6/dist/purify.min.js"></script>
+    <script>
+        // Set up marked and DOMPurify globally
+        const marked = window.marked;
+        const DOMPurify = window.DOMPurify;
+    </script>
+</body>
+</html>
